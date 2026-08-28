@@ -54,6 +54,14 @@ Item {
                 context.lineTo(4.5, 9.5);
                 context.lineTo(11.5, 9.5);
                 context.lineTo(11.5, 13.5);
+            } else if (control.iconName === "send") {
+                context.moveTo(14, 2);
+                context.lineTo(2, 7.5);
+                context.lineTo(6.75, 9.25);
+                context.lineTo(8.5, 14);
+                context.closePath();
+                context.moveTo(14, 2);
+                context.lineTo(6.75, 9.25);
             } else {
                 context.moveTo(2.5, 13);
                 context.lineTo(2.5, 3.5);

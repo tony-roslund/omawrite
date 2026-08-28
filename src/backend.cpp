@@ -26,6 +26,7 @@
 #include <QTextDocument>
 #include <QTextStream>
 #include <QUrl>
+#include <QUrlQuery>
 #include <QVariantMap>
 #include <QWindow>
 
@@ -35,6 +36,7 @@
 
 constexpr qreal typoraLineHeightPercent = 140;
 const QString lastSaveDirectorySetting = QStringLiteral("file/lastSaveDirectory");
+const QString lastShareAddressSetting = QStringLiteral("share/lastAddress");
 
 QString Backend::normalizedLinkUrl(const QString &clipboardText) {
     QString candidate = clipboardText.trimmed();
@@ -296,6 +298,52 @@ void Backend::printDocument() {
         rendered.setMarkdown(currentDocumentText());
         rendered.print(&printer);
     }
+}
+
+void Backend::shareByEmail(const QString &address) {
+    if (!m_document) {
+        setStatus(QStringLiteral("There is no document to send."));
+        return;
+    }
+
+    const QString markdown = currentDocumentText();
+    if (markdown.trimmed().isEmpty()) {
+        setStatus(QStringLiteral("There is nothing to send."));
+        return;
+    }
+
+    const QString recipient = address.trimmed();
+    if (recipient.isEmpty()) {
+        setStatus(QStringLiteral("Enter an address to send to."));
+        return;
+    }
+
+    // The document travels on the clipboard as rich text, which is the only
+    // way formatting reaches a composer that accepts it. A mailto: body is
+    // plain text by definition, so the copy is what carries emphasis,
+    // headings and lists across.
+    QClipboard *clipboard = QGuiApplication::clipboard();
+    if (!clipboard) {
+        setStatus(QStringLiteral("Could not reach the clipboard."));
+        return;
+    }
+
+    auto *shared = new QMimeData;
+    shared->setHtml(renderedHtml(markdown));
+    shared->setText(markdown);
+    clipboard->setMimeData(shared);
+
+    if (!QDesktopServices::openUrl(composeUrl(recipient, markdown))) {
+        setStatus(QStringLiteral("Could not open a mail composer."));
+        return;
+    }
+
+    QSettings().setValue(lastShareAddressSetting, recipient);
+    setStatus(QStringLiteral("Copied the document \u2014 paste it into the message"));
+}
+
+QString Backend::lastShareAddress() const {
+    return QSettings().value(lastShareAddressSetting).toString();
 }
 
 void Backend::newWindow() {
@@ -700,6 +748,48 @@ QString Backend::suggestedFileName(const QString &text) {
     if (!name.endsWith(QStringLiteral(".md"), Qt::CaseInsensitive))
         name += QStringLiteral(".md");
     return name;
+}
+
+QString Backend::suggestedSubject(const QString &text) {
+    // The subject stands in for the document's title, so prefer the title
+    // the document already gives itself: its first heading, or failing
+    // that its first line of prose.
+    static const QRegularExpression headingRe(QStringLiteral("^#{1,6}\\s+"));
+    const QStringList lines = text.split(QLatin1Char('\n'));
+    for (const QString &line : lines) {
+        QString candidate = line.trimmed();
+        candidate.remove(headingRe);
+        candidate = candidate.trimmed();
+        if (!candidate.isEmpty())
+            return candidate.left(200);
+    }
+    return QStringLiteral("Untitled");
+}
+
+QUrl Backend::composeUrl(const QString &recipient, const QString &markdown) {
+    // Addressed and titled, but deliberately without a body. A mailto: body
+    // is plain text, so a Markdown document would arrive as literal syntax;
+    // the rich text on the clipboard is what carries the formatting.
+    QUrl mailto;
+    mailto.setScheme(QStringLiteral("mailto"));
+    mailto.setPath(recipient);
+
+    QUrlQuery query;
+    query.addQueryItem(
+        QStringLiteral("subject"),
+        QString::fromUtf8(QUrl::toPercentEncoding(suggestedSubject(markdown))));
+    mailto.setQuery(query);
+
+    return mailto;
+}
+
+QString Backend::renderedHtml(const QString &markdown) {
+    // Deliberately left on the default font: the editor's typeface belongs
+    // to the editor, not to the message, which should inherit the styling
+    // of wherever it lands.
+    QTextDocument rendered;
+    rendered.setMarkdown(markdown);
+    return rendered.toHtml();
 }
 
 void Backend::setWordCount(int words) {

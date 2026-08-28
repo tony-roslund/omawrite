@@ -52,6 +52,9 @@ public:
     static int countWords(const QString &text);
     static QString normalizedLinkUrl(const QString &clipboardText);
     static QString suggestedFileName(const QString &text);
+    static QString suggestedSubject(const QString &text);
+    static QString renderedHtml(const QString &markdown);
+    static QUrl composeUrl(const QString &recipient, const QString &markdown);
 
     Q_INVOKABLE void attachDocument(QObject *textDocument);
     Q_INVOKABLE void openDialog();
@@ -65,6 +68,8 @@ public:
     Q_INVOKABLE void reloadFromDisk();
     Q_INVOKABLE void keepExternalVersion();
     Q_INVOKABLE void printDocument();
+    Q_INVOKABLE void shareByEmail(const QString &address);
+    Q_INVOKABLE QString lastShareAddress() const;
     Q_INVOKABLE void newWindow();
     Q_INVOKABLE QString clipboardUrl() const;
     Q_INVOKABLE QString clipboardText() const;

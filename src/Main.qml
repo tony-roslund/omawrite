@@ -38,6 +38,7 @@ ApplicationWindow {
     property string pendingAction: ""
     property bool replaceOpen: false
     property bool awaitingPendingSave: false
+    property bool shareOpen: false
 
     Material.theme: darkMode ? Material.Dark : Material.Light
     Material.accent: backend.themeAccent
@@ -137,6 +138,25 @@ ApplicationWindow {
         editor.forceActiveFocus();
     }
 
+    function openShare() {
+        if (searchOpen)
+            closeSearch();
+        shareOpen = true;
+        shareField.text = backend.lastShareAddress();
+        shareField.forceActiveFocus();
+        shareField.selectAll();
+    }
+
+    function closeShare() {
+        shareOpen = false;
+        editor.forceActiveFocus();
+    }
+
+    function sendShare() {
+        backend.shareByEmail(shareField.text);
+        closeShare();
+    }
+
     Shortcut {
         sequence: "Ctrl+S"
         context: Qt.ApplicationShortcut
@@ -188,6 +208,12 @@ ApplicationWindow {
         sequence: "Ctrl+N"
         context: Qt.ApplicationShortcut
         onActivated: backend.newWindow()
+    }
+
+    Shortcut {
+        sequence: "Ctrl+E"
+        context: Qt.ApplicationShortcut
+        onActivated: win.openShare()
     }
 
     Shortcut {
@@ -821,6 +847,14 @@ ApplicationWindow {
                 onClicked: backend.openDialog()
             }
 
+            FooterIconButton {
+                objectName: "sendButton"
+                iconName: "send"
+                iconColor: win.mutedColor
+                tooltip: "Send"
+                onClicked: win.openShare()
+            }
+
             Label {
                 text: backend.status
                 color: win.mutedColor
@@ -995,6 +1029,81 @@ ApplicationWindow {
                     iconName: "close"
                     iconColor: win.darkMode ? win.textColor : "#62635f"
                     onClicked: win.closeSearch()
+                }
+            }
+        }
+
+        Pane {
+            id: sharePane
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.topMargin: 12
+            anchors.leftMargin: 12
+            anchors.rightMargin: 12
+            height: win.scaledSize(56)
+            visible: win.shareOpen
+            z: 10
+            leftPadding: 16
+            rightPadding: 8
+            topPadding: 0
+            bottomPadding: 0
+            Material.elevation: 8
+
+            background: Rectangle {
+                radius: 9
+                color: win.darkMode ? "#22221f" : "#fffef2"
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                spacing: 8
+
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+
+                    TextInput {
+                        id: shareField
+                        objectName: "shareField"
+                        anchors.fill: parent
+                        verticalAlignment: TextInput.AlignVCenter
+                        selectByMouse: true
+                        color: win.textColor
+                        selectionColor: win.selectionFill
+                        selectedTextColor: win.strongTextColor
+                        font.pixelSize: win.scaledSize(17)
+                        clip: true
+                        inputMethodHints: Qt.ImhEmailCharactersOnly | Qt.ImhNoAutoUppercase
+                        Keys.onReturnPressed: function(event) {
+                            win.sendShare();
+                            event.accepted = true;
+                        }
+                        Keys.onEscapePressed: function(event) {
+                            win.closeShare();
+                            event.accepted = true;
+                        }
+                    }
+
+                    Label {
+                        anchors.verticalCenter: shareField.verticalCenter
+                        text: "Send to"
+                        visible: shareField.text.length === 0
+                        color: win.mutedColor
+                        font.pixelSize: win.scaledSize(17)
+                    }
+                }
+
+                Button {
+                    objectName: "shareSendButton"
+                    text: "Send"
+                    onClicked: win.sendShare()
+                }
+
+                SearchIconButton {
+                    iconName: "close"
+                    iconColor: win.darkMode ? win.textColor : "#62635f"
+                    onClicked: win.closeShare()
                 }
             }
         }

@@ -44,6 +44,21 @@ private slots:
                  QStringLiteral("Already.md"));
     }
 
+    void suggestsSubjectsFromTheTitle() {
+        QCOMPARE(Backend::suggestedSubject(QStringLiteral("# Hello world\n\nBody")),
+                 QStringLiteral("Hello world"));
+        QCOMPARE(Backend::suggestedSubject(QStringLiteral("### Deep heading\nBody")),
+                 QStringLiteral("Deep heading"));
+        QCOMPARE(Backend::suggestedSubject(QStringLiteral("\n\nNo heading here\nMore")),
+                 QStringLiteral("No heading here"));
+        QCOMPARE(Backend::suggestedSubject(QStringLiteral("   \n  ")),
+                 QStringLiteral("Untitled"));
+        QCOMPARE(Backend::suggestedSubject(QString()), QStringLiteral("Untitled"));
+        // A bare hash is not a heading, so it stays part of the headline.
+        QCOMPARE(Backend::suggestedSubject(QStringLiteral("#hashtag opener")),
+                 QStringLiteral("#hashtag opener"));
+    }
+
     void findsInlineMarkdownRanges() {
         const auto markup = MarkdownHighlighter::inlineMarkup(
             QStringLiteral("**bold** and *italic* and [site](https://example.com)"));
@@ -190,6 +205,76 @@ private slots:
         QSignalSpy openDialogSpy(&backend, &Backend::openDialogRequested);
         QVERIFY(QMetaObject::invokeMethod(openButton, "clicked"));
         QCOMPARE(openDialogSpy.count(), 1);
+    }
+
+    void sendsFormattedDocumentFromFooterButton() {
+        const QString mainQmlPath = QFINDTESTDATA("../src/Main.qml");
+        QVERIFY(!mainQmlPath.isEmpty());
+
+        Backend backend;
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty(QStringLiteral("backend"), &backend);
+        QQmlComponent component(&engine, QUrl::fromLocalFile(mainQmlPath));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        QScopedPointer<QObject> window(component.create());
+        QVERIFY2(window, qPrintable(component.errorString()));
+
+        QObject *sendButton = window->findChild<QObject *>(QStringLiteral("sendButton"));
+        QObject *shareField = window->findChild<QObject *>(QStringLiteral("shareField"));
+        QVERIFY(sendButton);
+        QVERIFY(shareField);
+
+        // The prompt opens prefilled with the address used last, whatever
+        // mail app the host happens to have configured.
+        QSettings().setValue(QStringLiteral("share/lastAddress"),
+                             QStringLiteral("writer@example.com"));
+
+        QVERIFY(!window->property("shareOpen").toBool());
+        QVERIFY(QMetaObject::invokeMethod(sendButton, "clicked"));
+        QVERIFY(window->property("shareOpen").toBool());
+        QCOMPARE(shareField->property("text").toString(),
+                 QStringLiteral("writer@example.com"));
+
+        QSettings().remove(QStringLiteral("share/lastAddress"));
+    }
+
+    void rendersMarkdownAsRichText() {
+        const QString html = Backend::renderedHtml(
+            QStringLiteral("# Title\n\nSome **bold** prose.\n\n- one\n- two\n"));
+
+        // Structure survives the trip so the post arrives formatted rather
+        // than as literal Markdown syntax.
+        QVERIFY(html.contains(QStringLiteral("<h1")));
+        QVERIFY(html.contains(QStringLiteral("font-weight:700")));
+        QVERIFY(html.contains(QStringLiteral("<li")));
+        QVERIFY(!html.contains(QStringLiteral("**bold**")));
+        QVERIFY(!html.contains(QStringLiteral("# Title")));
+    }
+
+    void buildsAComposeUrlThatSurvivesReservedCharacters() {
+        // An ampersand or a hash in the title must not end the query or
+        // start a fragment, or the subject arrives truncated.
+        const QUrl url = Backend::composeUrl(
+            QStringLiteral("writer@example.com"),
+            QStringLiteral("# R&D notes #2\n\n100% done.\n"));
+
+        QCOMPARE(url.scheme(), QStringLiteral("mailto"));
+        QCOMPARE(url.path(), QStringLiteral("writer@example.com"));
+        QVERIFY(url.fragment().isEmpty());
+
+        const QUrlQuery query(url);
+        QCOMPARE(QUrl::fromPercentEncoding(
+                     query.queryItemValue(QStringLiteral("subject")).toUtf8()),
+                 QStringLiteral("R&D notes #2"));
+
+        // The document itself rides on the clipboard, never in the URL.
+        QVERIFY(!query.hasQueryItem(QStringLiteral("body")));
+    }
+
+    void refusesToSendAnEmptyDocument() {
+        Backend backend;
+        backend.shareByEmail(QStringLiteral("writer@example.com"));
+        QCOMPARE(backend.status(), QStringLiteral("There is no document to send."));
     }
 
     void scalesTextWithDesktopTextSize() {
